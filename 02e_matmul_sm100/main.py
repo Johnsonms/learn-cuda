@@ -1,21 +1,9 @@
 # run this script with
-#   modal run main.py --action benchmark
+#   python main.py --action benchmark
 
 from pathlib import Path
 
-import modal
-
 CURRENT_DIR = Path(__file__).parent
-REMOTE_DIR = Path("/my_extension")
-
-image = (
-    modal.Image.from_registry("nvidia/cuda:13.0.2-cudnn-devel-ubuntu24.04", add_python="3.12")
-    .entrypoint([])  # remove verbose logging by base image on entry
-    .uv_pip_install("torch==2.9.1", index_url="https://download.pytorch.org/whl/cu130")
-    .uv_pip_install("ninja")
-    .add_local_dir(CURRENT_DIR, remote_path=REMOTE_DIR)
-)
-app = modal.App("sm100-matmul", image=image)
 
 
 def get_module():
@@ -27,7 +15,7 @@ def get_module():
 
     torch.utils.cpp_extension.load(
         "module",
-        sources=list(REMOTE_DIR.glob("matmul*")),
+        sources=list(CURRENT_DIR.glob("matmul*")),
         extra_cuda_cflags=[
             "-O3",
             "-lineinfo",
@@ -41,7 +29,6 @@ def get_module():
     return torch.ops.my_matmul
 
 
-@app.function(gpu="B200")
 def profile(shape: str):
     import torch
 
@@ -97,7 +84,6 @@ def profile(shape: str):
     return events
 
 
-@app.function(gpu="B200")
 def benchmark(shape: str):
     import time
 
@@ -147,15 +133,27 @@ def benchmark(shape: str):
         bench_and_print(f, version)
 
 
-@app.local_entrypoint()
 def main(action: str, shape: str = "4096,4096,4096"):
     if action == "benchmark":
-        benchmark.remote(shape)
+        benchmark(shape)
 
     elif action == "profile":
         import gzip
         import json
 
-        events = profile.remote(shape)
+        events = profile(shape)
         trace = dict(traceEvents=events)
         gzip.open("trace.json.gz", "w").write(json.dumps(trace).encode("utf-8"))
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="SM100 MatMul Benchmark and Profiling")
+    parser.add_argument("--action", type=str, required=True, choices=["benchmark", "profile"],
+                        help="Action to perform: benchmark or profile")
+    parser.add_argument("--shape", type=str, default="4096,4096,4096",
+                        help="Matrix shape as M,N,K (default: 4096,4096,4096)")
+
+    args = parser.parse_args()
+    main(args.action, args.shape)

@@ -23,17 +23,32 @@ v6 (persistent w/ static scheduling) | 1475.93
 
 Go to https://gau-nernst.github.io/tcgen05 for the write-up.
 
+## How to Run
+
+### Requirements
+- NVIDIA B200 GPU with SM 10.0a support
+- PyTorch with CUDA 13.0+ support
+- Python 3.8+
+- Triton (for benchmarking)
+
+### Running the benchmarks
+
 ```bash
-uv pip install modal
-modal setup
+# Run benchmarking to reproduce the table above
+python main.py --action benchmark
 
-# run benchmarking to reproduce the table above
-modal run main.py --action benchmark
+# Run with custom matrix shape (M,N,K)
+python main.py --action benchmark --shape 8192,8192,8192
 
-# run intra-kernel profiling
-# go to the code to select which kernel to be profiled
-modal run main.py --action profile
+# Run intra-kernel profiling
+# Note: Go to the code to select which kernel to be profiled
+python main.py --action profile
+
+# Profile with custom shape
+python main.py --action profile --shape 4096,4096,4096
 ```
+
+The profiling action will generate a `trace.json.gz` file that can be visualized using Chrome's tracing tool (`chrome://tracing`).
 
 Notes:
 
